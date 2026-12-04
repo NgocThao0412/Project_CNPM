@@ -101,8 +101,16 @@
     let simulatedPosition = null;
     let selectedRange = null;
     let customMarker = null;
-    let customSelection = null;
     let mapClickRegistered = false;
+    let placingRangePoint = false;
+    let rangeNeedsFit = false;
+    let diagramRange = null;
+    const diagramViewBox = diagram && diagram.getAttribute('viewBox');
+    const rangeSelect = $('sgu-range-select');
+    const rangeAdd = $('sgu-range-add');
+    const rangeClear = $('sgu-range-clear');
+    const rangeStatus = $('sgu-range-status');
+    const rangeResult = $('sgu-poi-radius-result');
     const RANGE_METERS = 1000;
     const rangeSourceId = 'sgu-selected-poi-range';
     const rangeFillId = 'sgu-selected-poi-range-fill';
@@ -125,12 +133,12 @@
       const radians = (deg) => deg * Math.PI / 180;
       const dLat = radians(otherLat - lat);
       const dLon = radians(otherLon - lon);
-      const a = Math.sin(dLat / 2) ** 2
-        + Math.cos(radians(lat)) * Math.cos(radians(otherLat)) * Math.sin(dLon / 2) ** 2;
-      return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+      const a = Math.min(1, Math.max(0, Math.sin(dLat / 2) ** 2
+        + Math.cos(radians(lat)) * Math.cos(radians(otherLat)) * Math.sin(dLon / 2) ** 2));
+      return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function circlePolygon(lat, lon, radiusMeters, points = 64) {
+    function circlePolygon(lat, lon, radiusMeters, points = 128) {
       const coordinates = [];
       const earthRadius = 6371000;
       for (let i = 0; i < points; i++) {
@@ -159,95 +167,204 @@
       };
     }
 
-    function renderNearbyPoiList(center, title) {
-      let box = document.getElementById('sgu-poi-radius-result');
-      if (!box) {
-        box = document.createElement('div');
-        box.id = 'sgu-poi-radius-result';
-        box.className = 'sgu-poi-radius-result';
-        const gpsPanel = typeof document.querySelector === 'function'
-          ? document.querySelector('.sgu-gps-panel')
-          : null;
-        if (gpsPanel) gpsPanel.appendChild(box);
-      }
-
-      const inside = points
-        .map((point) => ({
+    function rangeRows(center, candidates = points) {
+      return candidates
+        .filter(point => String(point.id) !== String(center.id))
+        .map(point => ({
           point,
           distance: haversine(center.lat, center.lon, point.lat, point.lon)
         }))
-        .filter(({ point, distance }) =>
-          distance <= RANGE_METERS &&
-          !(String(point.id) === String(selectedRange && selectedRange.id))
-        )
+        .filter(row => row.distance <= RANGE_METERS + 1e-6)
         .sort((a, b) => a.distance - b.distance);
+    }
 
-      box.replaceChildren();
+    function updateRangeControls() {
+      if (rangeSelect) rangeSelect.value = selectedRange && selectedRange.id !== null
+        ? String(selectedRange.id) : '';
+      if (rangeAdd) {
+        rangeAdd.disabled = !map && !diagram;
+        rangeAdd.textContent = placingRangePoint ? 'Hủy đặt điểm' : 'Thêm điểm tùy chọn';
+        rangeAdd.setAttribute('aria-pressed', String(placingRangePoint));
+      }
+      if (rangeClear) rangeClear.disabled = !selectedRange && !placingRangePoint;
+      if (rangeStatus) {
+        rangeStatus.textContent = placingRangePoint
+          ? 'Bấm vào vị trí trống trên bản đồ để đặt tâm tìm kiếm.'
+          : selectedRange
+            ? 'Tâm tìm kiếm: ' + selectedRange.name + ' · Bán kính 1 km'
+            : 'Chọn một POI trong danh sách hoặc trên bản đồ. Không cần bật GPS.';
+      }
+      if (map && typeof map.getCanvas === 'function') {
+        map.getCanvas().style.cursor = placingRangePoint ? 'crosshair' : '';
+      }
+      if (diagram) diagram.style.cursor = placingRangePoint ? 'crosshair' : '';
+    }
+
+    function renderNearbyPoiList(center) {
+      const rows = center ? rangeRows(center) : [];
+      const ids = new Set(rows.map(row => String(row.point.id)));
+      if (typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('.sgu-poi-marker').forEach(el => {
+          el.classList.toggle('range-nearby', ids.has(String(el.dataset.poiId)));
+          if (center && center.id === null) el.classList.remove('selected');
+        });
+      }
+      if (diagram) {
+        diagram.querySelectorAll('a[href*="/map?id="]').forEach(link => {
+          const id = new URL(link.getAttribute('href'), window.location.href).searchParams.get('id');
+          const pin = link.querySelector('.map-pin');
+          if (pin) {
+            pin.classList.toggle('range-nearby', ids.has(id));
+            if (center && center.id === null) pin.classList.remove('active');
+          }
+          if (center && center.id === null) {
+            const halo = link.querySelector('circle[data-selection-halo="true"]');
+            if (halo) halo.remove();
+          }
+        });
+      }
+      if (!rangeResult) return;
+      rangeResult.replaceChildren();
+      rangeResult.hidden = !center;
+      if (!center) return;
       const heading = document.createElement('h4');
-      heading.textContent = title;
-      box.appendChild(heading);
-
-      if (!inside.length) {
+      heading.textContent = rows.length + ' POI khác trong bán kính 1 km';
+      rangeResult.appendChild(heading);
+      const info = document.createElement('p');
+      info.textContent = 'Khoảng cách đường chim bay từ tâm: ' + center.name;
+      rangeResult.appendChild(info);
+      if (!rows.length) {
         const empty = document.createElement('p');
         empty.textContent = 'Không có POI nào khác trong vòng bán kính 1 km.';
-        box.appendChild(empty);
+        rangeResult.appendChild(empty);
         return;
       }
-
       const list = document.createElement('ul');
-      inside.forEach(({ point, distance }) => {
+      rows.forEach(({ point, distance }) => {
         const item = document.createElement('li');
         const link = document.createElement('a');
         link.href = '/map?id=' + encodeURIComponent(point.id);
         link.textContent = point.name + ' · ' + formatDistance(distance);
-        link.addEventListener('click', (event) => {
-          if (window.sguSelectPoi && window.sguSelectPoi(point.id)) {
-            event.preventDefault();
-          }
+        link.addEventListener('click', event => {
+          if (event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          if (window.sguSelectPoi && window.sguSelectPoi(point.id)) event.preventDefault();
         });
         item.appendChild(link);
         list.appendChild(item);
       });
-      box.appendChild(list);
+      rangeResult.appendChild(list);
     }
 
-    function drawSelectedPoiRange(center) {
-      selectedRange = center;
-      renderNearbyPoiList(center, 'POI trong bán kính 1 km');
-
-      if (!map) return;
-
-      const feature = circlePolygon(center.lat, center.lon, RANGE_METERS);
-      const geoJson = { type: 'FeatureCollection', features: [feature] };
-
+    // The radius is geographic, not a fixed number of pixels.
+    function renderMapRange() {
+      if (!map || typeof map.getSource !== 'function') return;
       try {
-        if (typeof map.getSource === 'function' && map.getSource(rangeSourceId)) {
-          map.getSource(rangeSourceId).setData(geoJson);
-        } else if (typeof map.addSource === 'function') {
+        let source = map.getSource(rangeSourceId);
+        if (!selectedRange) {
+          if (source) source.setData({ type: 'FeatureCollection', features: [] });
+          rangeNeedsFit = false;
+          return;
+        }
+        const feature = circlePolygon(selectedRange.lat, selectedRange.lon, RANGE_METERS);
+        const geoJson = { type: 'FeatureCollection', features: [feature] };
+        if (!source) {
+          if (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) return;
           map.addSource(rangeSourceId, { type: 'geojson', data: geoJson });
-          map.addLayer({
-            id: rangeFillId,
-            type: 'fill',
-            source: rangeSourceId,
-            paint: {
-              'fill-color': '#149aea',
-              'fill-opacity': 0.14
-            }
-          });
-          map.addLayer({
-            id: rangeOutlineId,
-            type: 'line',
-            source: rangeSourceId,
-            paint: {
-              'line-color': '#149aea',
-              'line-width': 3,
-              'line-opacity': 0.9
-            }
-          });
+          source = map.getSource(rangeSourceId);
+        }
+        if (!map.getLayer(rangeFillId)) map.addLayer({
+          id: rangeFillId, type: 'fill', source: rangeSourceId,
+          paint: { 'fill-color': '#149aea', 'fill-opacity': 0.15 }
+        });
+        if (!map.getLayer(rangeOutlineId)) map.addLayer({
+          id: rangeOutlineId, type: 'line', source: rangeSourceId,
+          paint: { 'line-color': '#1267d7', 'line-width': 3, 'line-opacity': 0.95 }
+        });
+        source.setData(geoJson);
+        if (rangeNeedsFit && typeof map.fitBounds === 'function') {
+          const coords = feature.geometry.coordinates[0];
+          const xs = coords.map(p => p[0]), ys = coords.map(p => p[1]);
+          map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
+            { padding: 38, maxZoom: 16, duration: 500,
+              bearing: map.getBearing(), pitch: map.getPitch() });
+          rangeNeedsFit = false;
         }
       } catch (error) {
         console.warn('Không thể vẽ vòng tròn 1 km:', error);
       }
+    }
+
+    // The coordinate diagram also works without a MapTiler API key.
+    function diagramXY(lon, lat) {
+      const d = diagram.dataset;
+      return [70 + (lon - Number(d.minLon)) / (Number(d.maxLon) - Number(d.minLon)) * 620,
+        390 - (lat - Number(d.minLat)) / (Number(d.maxLat) - Number(d.minLat)) * 290];
+    }
+
+    function renderDiagramRange() {
+      if (!diagram) return;
+      if (diagramRange) { diagramRange.remove(); diagramRange = null; }
+      diagram.setAttribute('viewBox', diagramViewBox);
+      if (!selectedRange) return;
+      const coords = circlePolygon(selectedRange.lat, selectedRange.lon, RANGE_METERS)
+        .geometry.coordinates[0].map(p => diagramXY(p[0], p[1]));
+      const xs = coords.map(p => p[0]), ys = coords.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const w = Math.max((x1 - x0) * 1.18, (y1 - y0) * 1.18 * 760 / 460);
+      const h = w * 460 / 760;
+      diagram.setAttribute('viewBox', [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h].join(' '));
+      const ns = 'http://www.w3.org/2000/svg';
+      diagramRange = document.createElementNS(ns, 'g');
+      diagramRange.setAttribute('pointer-events', 'none');
+      const shape = document.createElementNS(ns, 'path');
+      shape.setAttribute('d', 'M' + coords.map(p => p.join(',')).join(' L') + ' Z');
+      shape.setAttribute('fill', '#149aea');
+      shape.setAttribute('fill-opacity', '0.15');
+      shape.setAttribute('stroke', '#1267d7');
+      shape.setAttribute('stroke-width', '3');
+      shape.setAttribute('vector-effect', 'non-scaling-stroke');
+      diagramRange.appendChild(shape);
+      // Keep a visible center even when the diagram has zoomed out.
+      const xy = diagramXY(selectedRange.lon, selectedRange.lat);
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', String(xy[0])); dot.setAttribute('cy', String(xy[1]));
+      dot.setAttribute('r', String(w / 130));
+      dot.setAttribute('fill', '#e63946');
+      dot.setAttribute('stroke', 'white');
+      dot.setAttribute('stroke-width', '2');
+      dot.setAttribute('vector-effect', 'non-scaling-stroke');
+      diagramRange.appendChild(dot);
+      diagram.insertBefore(diagramRange, diagram.querySelector('a') || diagram.firstChild);
+    }
+
+    function removeCustomMarker() {
+      if (customMarker) { customMarker.remove(); customMarker = null; }
+    }
+    function drawSelectedPoiRange(center) {
+      selectedRange = center;
+      placingRangePoint = false;
+      rangeNeedsFit = !!center;
+      if (!center || center.id !== null) removeCustomMarker();
+      updateRangeControls();
+      renderNearbyPoiList(center);
+      renderDiagramRange();
+      renderMapRange();
+    }
+
+    function placeRangePoint(lat, lon) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85) return;
+      lon = ((lon + 180) % 360 + 360) % 360 - 180;
+      removeCustomMarker();
+      const point = { id: null, lat, lon, name: 'Điểm tùy chọn (' + lat.toFixed(5) + ', ' + lon.toFixed(5) + ')' };
+      if (map && window.maptilersdk && typeof window.maptilersdk.Marker === 'function') {
+        const element = document.createElement('div');
+        element.className = 'sgu-custom-poi-marker';
+        element.textContent = '＋';
+        element.title = point.name;
+        customMarker = new window.maptilersdk.Marker({ element, anchor: 'center' })
+          .setLngLat([lon, lat]).addTo(map);
+      }
+      drawSelectedPoiRange(point);
     }
 
     async function tryAutoNarration(point, distance, accuracy) {
@@ -518,34 +635,16 @@
     function registerMapClick() {
       if (!map || mapClickRegistered || typeof map.on !== 'function') return;
       mapClickRegistered = true;
-      if (typeof map.on === 'function') {
-        map.on('click', (event) => {
-          if (!event.lngLat) return;
-          const lat = event.lngLat.lat;
-          const lon = event.lngLat.lng;
-          customSelection = { id: null, lat, lon, name: 'Điểm tùy chọn' };
-          drawSelectedPoiRange(customSelection);
-
-          if (window.maptilersdk && typeof window.maptilersdk.Marker === 'function') {
-            if (customMarker) customMarker.remove();
-            const element = document.createElement('div');
-            element.className = 'sgu-custom-poi-marker';
-            element.textContent = '＋';
-            element.title = 'Điểm tùy chọn';
-            customMarker = new window.maptilersdk.Marker({ element, anchor: 'center' })
-              .setLngLat([lon, lat])
-              .addTo(map);
-          }
-
-          if (status) {
-            status.textContent = 'Đã thêm điểm tùy chọn trên bản đồ. Vòng tròn bán kính 1 km đang hiển thị.';
-            status.dataset.state = 'normal';
-          }
-        });
-        map.on('load', () => {
-          if (selectedRange) drawSelectedPoiRange(selectedRange);
-        });
-      }
+      map.on('click', event => {
+        if (!placingRangePoint || !event.lngLat) return;
+        if (event.originalEvent?.target?.closest?.('.sgu-poi-marker, .sgu-custom-poi-marker')) return;
+        placeRangePoint(event.lngLat.lat, event.lngLat.lng);
+      });
+      map.on('load', () => { renderMapRange(); renderNearbyPoiList(selectedRange); });
+      map.on('style.load', renderMapRange);
+      map.on('idle', () => { if (rangeNeedsFit && selectedRange) renderMapRange(); });
+      updateRangeControls();
+      if (selectedRange) renderMapRange();
     }
     function onMapReady(event) {
       if (!event.detail || !event.detail.map) return;
@@ -560,13 +659,6 @@
       );
 
       if (!point) return false;
-      customSelection = null;
-      if (customMarker) {
-        customMarker.remove();
-        customMarker = null;
-      }
-      drawSelectedPoiRange({ id: point.id, lat: point.lat, lon: point.lon, name: point.name });
-
       // Cap nhat POI dang chon trong danh sach.
       document.querySelectorAll('.map-list a[href*="/map?id="]')
         .forEach((link) => {
@@ -664,15 +756,8 @@
         );
       }
 
-      // Di chuyen tam nhin ban do den POI.
-      // Khong xoa marker GPS va khong dung watchPosition.
-      if (map && typeof map.easeTo === 'function') {
-        map.easeTo({
-          center: [point.lon, point.lat],
-          duration: 450
-        });
-      }
-
+      // Select the POI as search center, independent of any live GPS fix.
+      drawSelectedPoiRange({ id: point.id, lat: point.lat, lon: point.lon, name: point.name });
       return true;
     }
 
@@ -707,6 +792,7 @@
         .searchParams.get('id');
 
       if (id) selectPoi(id, false);
+      else drawSelectedPoiRange(null);
     });
     nearestLink.addEventListener('click', function (event) {
       const id = new URL(this.href, window.location.href)
@@ -797,7 +883,36 @@
     centerButton.addEventListener('click', recenter);
     document.addEventListener('sgu:map-ready', onMapReady);
     window.addEventListener('pagehide', () => { if (active) stop(); });
+    if (rangeSelect) {
+      for (const point of points) {
+        const option = document.createElement('option');
+        option.value = String(point.id);
+        option.textContent = point.name;
+        rangeSelect.appendChild(option);
+      }
+      rangeSelect.addEventListener('change', () => {
+        if (rangeSelect.value) selectPoi(rangeSelect.value);
+        else drawSelectedPoiRange(null);
+      });
+    }
+    if (rangeAdd) rangeAdd.addEventListener('click', () => {
+      placingRangePoint = !placingRangePoint;
+      updateRangeControls();
+    });
+    if (rangeClear) rangeClear.addEventListener('click', () => drawSelectedPoiRange(null));
+    if (diagram) diagram.addEventListener('click', event => {
+      if (!placingRangePoint || event.target.closest?.('a')) return;
+      const matrix = diagram.getScreenCTM();
+      if (!matrix) return;
+      const p = diagram.createSVGPoint();
+      p.x = event.clientX; p.y = event.clientY;
+      const xy = p.matrixTransform(matrix.inverse()), d = diagram.dataset;
+      const lon = Number(d.minLon) + (xy.x - 70) / 620 * (Number(d.maxLon) - Number(d.minLon));
+      const lat = Number(d.minLat) + (390 - xy.y) / 290 * (Number(d.maxLat) - Number(d.minLat));
+      placeRangePoint(lat, lon);
+    });
     registerMapClick();
+    updateRangeControls();
     if (window.location && window.location.href) {
       const initialPoiId = new URL(window.location.href).searchParams.get('id');
       if (initialPoiId) selectPoi(initialPoiId, false);
