@@ -1,9 +1,24 @@
 package web.view;
-import core.*;
-import web.DTO.*;
-import java.util.*;
-import java.time.*;
-import static web.view.Html.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+import core.Data;
+import core.Http;
+import core.Settings;
+import web.DTO.ClientSessionDTO;
+import static web.view.Html.area;
+import static web.view.Html.e;
+import static web.view.Html.excerpt;
+import static web.view.Html.hidden;
+import static web.view.Html.icon;
+import static web.view.Html.input;
+import static web.view.Html.link;
+import static web.view.Html.seconds;
+import static web.view.Html.select;
 public final class AdminView {
     private final Settings s;
     private final Layout layout;
@@ -475,9 +490,34 @@ public String overview(ClientSessionDTO ss, List<Map<String,Object>> pois,
         }
         table.append("</tbody></table></div>");
         return layout.adminNav(ss,"pois")+"<div class=\"section-header\"><div><h2>Danh sách POI</h2></div>"
-    + link("/admin/poi", icon("plus")+"Thêm POI", "btn")
-    + "</div>" +VisitorView.search("/admin/pois",q,"Tìm theo tên hoặc mã POI...")+(pois.isEmpty()?"<div class=\"empty\">Chưa có POI. Hãy thêm địa điểm đầu tiên.</div>":table);
+    + "<div class=\"poi-distance-actions\"><button type=\"button\" class=\"btn btn-light\" id=\"btn-poi-distance\" aria-expanded=\"false\" aria-controls=\"poi-distance-panel\">Tính khoảng cách</button>"
+    + link("/admin/poi", icon("plus")+"Thêm POI", "btn") + "</div>"
+    + "</div>" +poiDistancePanel(pois)+VisitorView.search("/admin/pois",q,"Tìm theo tên hoặc mã POI...")+(pois.isEmpty()?"<div class=\"empty\">Chưa có POI. Hãy thêm địa điểm đầu tiên.</div>":table);
     }
+    private String poiDistancePanel(List<Map<String,Object>> pois) {
+        StringBuilder options = new StringBuilder("<option value=\"\">-- Chọn địa điểm --</option>");
+        for (var p : pois) {
+            options.append("<option value=\"").append(Data.id(p,"id"))
+                .append("\" data-lat=\"").append(e(Data.text(p,"latitude")))
+                .append("\" data-lon=\"").append(e(Data.text(p,"longitude")))
+                .append("\">").append(e(Data.text(p,"poiName")))
+                .append(" (").append(e(Data.text(p,"poiCode"))).append(")</option>");
+        }
+        return "<section class=\"panel poi-distance-panel\" id=\"poi-distance-panel\" hidden>"
+            + "<h3>Tính khoảng cách giữa hai POI</h3>"
+            + "<p class=\"help\">Khoảng cách đường chim bay dựa trên tọa độ GPS.</p>"
+            + "<div class=\"poi-distance-grid\"><div>"
+            + "<label for=\"poi-distance-start\">Điểm bắt đầu</label>"
+            + "<select id=\"poi-distance-start\">" + options + "</select></div><div>"
+            + "<label for=\"poi-distance-end\">Điểm kết thúc</label>"
+            + "<select id=\"poi-distance-end\">" + options + "</select></div></div>"
+            + "<div class=\"poi-distance-actions\">"
+            + "<button type=\"button\" class=\"btn\" id=\"poi-distance-calculate\">Tính khoảng cách</button>"
+            + "<button type=\"button\" class=\"btn btn-light\" id=\"poi-distance-close\">Đóng</button></div>"
+            + "<div id=\"poi-distance-result\" class=\"poi-distance-result\" role=\"status\" hidden></div>"
+            + "</section><script src=\"/assets/poi-distance.js\" defer></script>";
+    }
+
     public String poiForm(ClientSessionDTO ss, Map<String,Object> value,
             List<Map<String,Object>> areas, List<Map<String,Object>> images, String error) {
         long id=value.containsKey("id") ? Data.id(value,"id") : 0;
