@@ -43,6 +43,14 @@ public class AuthController {
                             "message", "Thông tin đăng nhập không hợp lệ"));
         }
 
+        if (authBUS.mustChangePassword(admin.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of(
+                            "message",
+                            "Mật khẩu đã quá 24 giờ. " +
+                                    "Vui lòng chọn Quên mật khẩu để đặt lại mật khẩu mới."));
+        }
+
         // Hủy phiên cũ và tạo phiên mới sau khi xác thực thành công.
         HttpSession oldSession = httpRequest.getSession(false);
         if (oldSession != null) {

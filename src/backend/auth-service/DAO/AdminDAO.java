@@ -17,6 +17,23 @@ public class AdminDAO {
                 this.jdbcTemplate = jdbcTemplate;
         }
 
+        public boolean isPasswordExpired(Long adminId) {
+                String sql = """
+                                SELECT CASE
+                                    WHEN password_changed_at <=
+                                         NOW(6) - INTERVAL 24 HOUR
+                                    THEN 1 ELSE 0
+                                END
+                                FROM admins
+                                WHERE id = ?
+                                """;
+
+                Integer result = jdbcTemplate.queryForObject(
+                                sql, Integer.class, adminId);
+
+                return result != null && result == 1;
+        }
+
         private final RowMapper<AdminDTO> adminRowMapper = (rs, rowNum) -> {
                 AdminDTO admin = new AdminDTO();
 

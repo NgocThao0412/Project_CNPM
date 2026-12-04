@@ -19,6 +19,10 @@ public class AuthBUS {
         private final PasswordResetTransactionBUS resetTransactionBUS;
         private final String passwordResetSecret;
 
+        public boolean mustChangePassword(Long adminId) {
+                return adminDAO.isPasswordExpired(adminId);
+        }
+
         public AuthBUS(
                         AdminDAO adminDAO,
                         PasswordEncoder passwordEncoder,
