@@ -921,3 +921,70 @@ a.places-page-control:hover { background: #eaf4ff; border-color: #8abdf4; }
 #sgu-poi-radius-result a { font-size:13px; }
 .sgu-poi-marker.range-nearby:not(.selected) .sgu-poi-pin { background:#17834e; }
 #sgu-coordinate-diagram .map-pin.range-nearby:not(.active) { fill:#17834e; }
+
+.sgu-range-panel { margin-bottom: 14px; }
+
+.sgu-range-panel label {
+  display: block;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.sgu-range-panel select,
+.sgu-range-panel input[type="number"] {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #c9dced;
+  border-radius: 10px;
+  background: #fff;
+  color: #183d63;
+}
+
+.sgu-range-radius-wrap {
+  margin-top: 12px;
+}
+
+.sgu-range-radius-wrap .help {
+  margin-top: 6px;
+}
+
+.sgu-range-panel .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+#sgu-poi-radius-result[hidden] { display: none; }
+
+#sgu-poi-radius-result {
+  margin: 14px 0;
+}
+
+#sgu-poi-radius-result h4 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+
+#sgu-poi-radius-result p {
+  margin: 0 0 8px;
+}
+
+#sgu-poi-radius-result ul {
+  max-height: 260px;
+  overflow-y: auto;
+  gap: 8px;
+}
+
+#sgu-poi-radius-result a {
+  font-size: 13px;
+}
+
+.sgu-poi-marker.range-nearby:not(.selected) .sgu-poi-pin {
+  background: #17834e;
+}
+
+#sgu-coordinate-diagram .map-pin.range-nearby:not(.active) {
+  fill: #17834e;
+}

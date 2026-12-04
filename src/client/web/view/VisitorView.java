@@ -184,15 +184,45 @@ public final class VisitorView {
         double lat=Data.number(active,"latitude"),lon=Data.number(active,"longitude");
         String radiusControls = """
             <section class="panel sgu-range-panel" aria-labelledby="sgu-range-heading">
-              <h3 id="sgu-range-heading">Tìm POI trong bán kính 1 km</h3>
-              <p class="help">Chọn địa điểm có sẵn hoặc thêm một điểm tùy chọn. Không cần bật GPS. Điểm tùy chọn không lưu vào cơ sở dữ liệu.</p>
-              <label for="sgu-range-select">Chọn POI làm tâm</label>
-              <select id="sgu-range-select"><option value="">-- Chọn địa điểm --</option></select>
-              <div class="form-actions">
-                <button type="button" class="btn" id="sgu-range-add" aria-pressed="false" disabled>Thêm điểm tùy chọn</button>
-                <button type="button" class="btn btn-light" id="sgu-range-clear" disabled>Xóa vòng bán kính</button>
-              </div>
-              <p id="sgu-range-status" class="help" role="status" aria-live="polite">Chọn một POI trên bản đồ hoặc trong danh sách.</p>
+            <h3 id="sgu-range-heading">Tìm POI trong bán kính</h3>
+            <p class="help">Chọn địa điểm có sẵn hoặc thêm một điểm tùy chọn. Không cần bật GPS. Điểm tùy chọn không lưu vào cơ sở dữ liệu.</p>
+
+            <label for="sgu-range-select">Chọn POI làm tâm</label>
+            <select id="sgu-range-select">
+                <option value="">-- Chọn địa điểm --</option>
+            </select>
+
+            <div class="sgu-range-radius-wrap">
+                <label for="sgu-range-radius">Bán kính quét (m)</label>
+                <input
+                id="sgu-range-radius"
+                type="number"
+                min="100"
+                max="5000"
+                step="100"
+                value="1000"
+                list="sgu-range-radius-presets"
+                />
+                <datalist id="sgu-range-radius-presets">
+                <option value="200"></option>
+                <option value="500"></option>
+                <option value="1000"></option>
+                </datalist>
+                <p class="help">Gợi ý: 200m, 500m, 1000m.</p>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn" id="sgu-range-add" aria-pressed="false" disabled>
+                Thêm điểm tùy chọn
+                </button>
+                <button type="button" class="btn btn-light" id="sgu-range-clear" disabled>
+                Xóa vòng bán kính
+                </button>
+            </div>
+
+            <p id="sgu-range-status" class="help" role="status" aria-live="polite">
+                Chọn một POI trên bản đồ hoặc trong danh sách.
+            </p>
             </section>
             """;
         String drawing;

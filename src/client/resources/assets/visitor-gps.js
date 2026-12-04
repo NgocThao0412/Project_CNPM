@@ -111,7 +111,7 @@
     const rangeClear = $('sgu-range-clear');
     const rangeStatus = $('sgu-range-status');
     const rangeResult = $('sgu-poi-radius-result');
-    const RANGE_METERS = 1000;
+    const rangeRadiusInput = $('sgu-range-radius');
     const rangeSourceId = 'sgu-selected-poi-range';
     const rangeFillId = 'sgu-selected-poi-range-fill';
     const rangeOutlineId = 'sgu-selected-poi-range-outline';
@@ -129,6 +129,20 @@
       return meters < 1000 ? Math.round(meters) + ' ' + t.meters
         : (meters / 1000).toFixed(2) + ' ' + t.km;
     }
+
+    function getRangeMeters() {
+      const raw = Number(rangeRadiusInput && rangeRadiusInput.value);
+      if (!Number.isFinite(raw)) return 1000;
+      return Math.max(100, Math.min(5000, Math.round(raw / 100) * 100));
+    }
+
+    function formatRangeLabel(meters) {
+      if (meters >= 1000 && meters % 1000 === 0) {
+        return (meters / 1000) + ' km';
+      }
+      return meters + ' m';
+    }
+
     function haversine(lat, lon, otherLat, otherLon) {
       const radians = (deg) => deg * Math.PI / 180;
       const dLat = radians(otherLat - lat);
@@ -174,7 +188,7 @@
           point,
           distance: haversine(center.lat, center.lon, point.lat, point.lon)
         }))
-        .filter(row => row.distance <= RANGE_METERS + 1e-6)
+        .filter(row => row.distance <= getRangeMeters() + 1e-6)
         .sort((a, b) => a.distance - b.distance);
     }
 
@@ -191,7 +205,7 @@
         rangeStatus.textContent = placingRangePoint
           ? 'Bấm vào vị trí trống trên bản đồ để đặt tâm tìm kiếm.'
           : selectedRange
-            ? 'Tâm tìm kiếm: ' + selectedRange.name + ' · Bán kính 1 km'
+            ? 'Tâm tìm kiếm: ' + selectedRange.name + ' · Bán kính ' + formatRangeLabel(getRangeMeters())
             : 'Chọn một POI trong danh sách hoặc trên bản đồ. Không cần bật GPS.';
       }
       if (map && typeof map.getCanvas === 'function') {
@@ -228,14 +242,14 @@
       rangeResult.hidden = !center;
       if (!center) return;
       const heading = document.createElement('h4');
-      heading.textContent = rows.length + ' POI khác trong bán kính 1 km';
+      heading.textContent = rows.length + ' POI khác trong bán kính ' + formatRangeLabel(getRangeMeters());
       rangeResult.appendChild(heading);
       const info = document.createElement('p');
       info.textContent = 'Khoảng cách đường chim bay từ tâm: ' + center.name;
       rangeResult.appendChild(info);
       if (!rows.length) {
         const empty = document.createElement('p');
-        empty.textContent = 'Không có POI nào khác trong vòng bán kính 1 km.';
+        empty.textContent = 'Không có POI nào khác trong vòng bán kính ' + formatRangeLabel(getRangeMeters()) + '.';
         rangeResult.appendChild(empty);
         return;
       }
@@ -265,7 +279,7 @@
           rangeNeedsFit = false;
           return;
         }
-        const feature = circlePolygon(selectedRange.lat, selectedRange.lon, RANGE_METERS);
+        const feature = circlePolygon(selectedRange.lat, selectedRange.lon, getRangeMeters());
         const geoJson = { type: 'FeatureCollection', features: [feature] };
         if (!source) {
           if (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) return;
@@ -290,7 +304,7 @@
           rangeNeedsFit = false;
         }
       } catch (error) {
-        console.warn('Không thể vẽ vòng tròn 1 km:', error);
+        console.warn('Không thể vẽ vòng tròn bán kính quét:', error);
       }
     }
 
@@ -306,7 +320,7 @@
       if (diagramRange) { diagramRange.remove(); diagramRange = null; }
       diagram.setAttribute('viewBox', diagramViewBox);
       if (!selectedRange) return;
-      const coords = circlePolygon(selectedRange.lat, selectedRange.lon, RANGE_METERS)
+      const coords = circlePolygon(selectedRange.lat, selectedRange.lon, getRangeMeters())
         .geometry.coordinates[0].map(p => diagramXY(p[0], p[1]));
       const xs = coords.map(p => p[0]), ys = coords.map(p => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -911,6 +925,23 @@
       const lat = Number(d.minLat) + (390 - xy.y) / 290 * (Number(d.maxLat) - Number(d.minLat));
       placeRangePoint(lat, lon);
     });
+    function refreshRangeSearch() {
+      if (rangeRadiusInput) {
+        rangeRadiusInput.value = String(getRangeMeters());
+      }
+      updateRangeControls();
+      if (selectedRange) {
+        rangeNeedsFit = true;
+        renderNearbyPoiList(selectedRange);
+        renderDiagramRange();
+        renderMapRange();
+      }
+    }
+
+    if (rangeRadiusInput) {
+      rangeRadiusInput.addEventListener('input', refreshRangeSearch);
+      rangeRadiusInput.addEventListener('change', refreshRangeSearch);
+    }
     registerMapClick();
     updateRangeControls();
     if (window.location && window.location.href) {
