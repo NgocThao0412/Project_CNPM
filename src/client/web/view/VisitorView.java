@@ -245,6 +245,8 @@ if (osm) {
             + gpsPois
             + "<section class=\"panel sgu-gps-panel\" aria-labelledby=\"sgu-gps-heading\">"
             + "<h3 id=\"sgu-gps-heading\">Định vị GPS thực tế</h3>"
+            + "<p class=\"help\">Chọn một POI có sẵn hoặc bấm trực tiếp trên bản đồ để thêm một điểm tùy chọn. "
+            + "Khu vực kiểm tra sẽ là vòng tròn bán kính 1 km quanh điểm đã chọn.</p>"
             + "<div class=\"sgu-gps-actions\"><button type=\"button\" id=\"sgu-gps-start\" class=\"btn\">Bật GPS thực tế</button>"
             + "<button type=\"button\" id=\"sgu-gps-center\" class=\"btn btn-light\" disabled>Vị trí của tôi</button>"
             + "<button type=\"button\" id=\"sgu-gps-stop\" class=\"btn btn-light\" disabled>Dừng GPS</button></div>"
