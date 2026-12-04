@@ -96,15 +96,16 @@ public class AdminDAO {
 
         // Cap nhat mat khau va tang phien ban xac thuc.
         public int updatePassword(Long adminId, String passwordHash) {
+
                 String sql = """
                                 UPDATE admins
                                 SET password_hash = ?,
+                                    password_changed_at = NOW(6),
                                     auth_version = auth_version + 1,
                                     updated_at = NOW(6)
                                 WHERE id = ?
                                   AND is_active = 1
                                 """;
-
                 return jdbcTemplate.update(sql, passwordHash, adminId);
         }
 
